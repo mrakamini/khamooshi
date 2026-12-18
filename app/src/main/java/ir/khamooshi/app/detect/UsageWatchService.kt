@@ -1,8 +1,6 @@
 package ir.khamooshi.app.detect
 
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
@@ -22,6 +20,7 @@ import androidx.core.content.ContextCompat
 import ir.khamooshi.app.R
 import ir.khamooshi.app.block.BlockActivity
 import ir.khamooshi.app.khamooshi
+import ir.khamooshi.app.report.Notifier
 import ir.khamooshi.app.ui.MainActivity
 
 /** Fallback detector: checks the foreground app twice a second, only while a lock is on. */
@@ -90,20 +89,18 @@ class UsageWatchService : Service() {
                 lastEventTime = maxOf(lastEventTime, e.timeStamp + 1)
             }
         }
-        if (newest != null && controller.shouldBlock(newest)) BlockActivity.show(this, newest)
+        if (newest != null) {
+            controller.onForeground(newest)
+            if (controller.shouldBlock(newest)) BlockActivity.show(this, newest)
+        }
     }
 
     private fun notification(): Notification {
-        val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            nm.createNotificationChannel(
-                NotificationChannel(CHANNEL, getString(R.string.channel_lock), NotificationManager.IMPORTANCE_LOW),
-            )
-        }
+        Notifier.ensureChannels(this)
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(this, CHANNEL)
+        return NotificationCompat.Builder(this, Notifier.CHANNEL_LOCK)
             .setSmallIcon(R.drawable.ic_moon)
             .setContentTitle(getString(R.string.lock_running_title))
             .setContentText(getString(R.string.lock_running_text))
@@ -117,7 +114,6 @@ class UsageWatchService : Service() {
         private const val TAG = "UsageWatchService"
         private const val POLL_MS = 500L
         private const val NOTIFICATION_ID = 1
-        private const val CHANNEL = "lock"
 
         @Volatile private var running = false
 

@@ -32,7 +32,8 @@ object LockEngine {
     }
 
     /** The scheduled night that covers [nowMillis], if any. Yesterday's night may still be running. */
-    fun scheduledWindowAt(schedule: WeekSchedule, nowMillis: Long, zone: ZoneId): Window? {
+    fun scheduledWindowAt(schedule: WeekSchedule, nowMillis: Long, zone: ZoneId, enabled: Boolean = true): Window? {
+        if (!enabled) return null
         val today = localDate(nowMillis, zone)
         return listOf(today.minusDays(1), today)
             .firstNotNullOfOrNull { d -> nightWindow(schedule, d, zone)?.takeIf { nowMillis in it } }
@@ -63,6 +64,7 @@ object LockEngine {
         sleepNow: Window?,
         clock: ClockSnapshot,
         zone: ZoneId,
+        enabled: Boolean = true,
     ): Evaluation {
         if (stored != null) {
             val sameBoot = stored.bootCount != null && stored.bootCount == clock.bootCount
@@ -76,7 +78,7 @@ object LockEngine {
                 return Evaluation(reanchored, changed = reanchored != stored)
             }
         }
-        val window = scheduledWindowAt(schedule, clock.wallMillis, zone)
+        val window = scheduledWindowAt(schedule, clock.wallMillis, zone, enabled)
             ?: sleepNow?.takeIf { clock.wallMillis in it }
         if (window != null) {
             val lock = ActiveLock(
@@ -91,15 +93,25 @@ object LockEngine {
     }
 
     /** When to wake up next: the end of the current lock, or the start of the next scheduled night. */
-    fun nextEdge(schedule: WeekSchedule, lock: ActiveLock?, clock: ClockSnapshot, zone: ZoneId): Edge? {
+    fun nextEdge(
+        schedule: WeekSchedule,
+        lock: ActiveLock?,
+        clock: ClockSnapshot,
+        zone: ZoneId,
+        enabled: Boolean = true,
+    ): Edge? {
         if (lock != null) return Edge.LockEnds(lock.endElapsedMillis)
-        val today = localDate(clock.wallMillis, zone)
+        return nextNight(schedule, clock.wallMillis, zone, enabled)?.let { Edge.NightStarts(it.startMillis) }
+    }
+
+    /** The next scheduled night that has not started yet. */
+    fun nextNight(schedule: WeekSchedule, nowMillis: Long, zone: ZoneId, enabled: Boolean = true): Window? {
+        if (!enabled) return null
+        val today = localDate(nowMillis, zone)
         return (-1L..8L).asSequence()
             .mapNotNull { nightWindow(schedule, today.plusDays(it), zone) }
-            .map { it.startMillis }
-            .filter { it > clock.wallMillis }
-            .minOrNull()
-            ?.let { Edge.NightStarts(it) }
+            .filter { it.startMillis > nowMillis }
+            .minByOrNull { it.startMillis }
     }
 
     private fun localDate(millis: Long, zone: ZoneId): LocalDate =

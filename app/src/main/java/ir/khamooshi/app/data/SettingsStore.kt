@@ -2,7 +2,9 @@ package ir.khamooshi.app.data
 
 import android.content.Context
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -11,22 +13,29 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import ir.khamooshi.app.schedule.ActiveLock
-import ir.khamooshi.app.schedule.DayScheduleCodec
-import ir.khamooshi.app.schedule.DaySchedule
-import ir.khamooshi.app.schedule.WeekSchedule
+import ir.khamooshi.app.schedule.LockConfig
+import ir.khamooshi.app.schedule.PendingConfig
+import ir.khamooshi.app.schedule.TempUnlock
+import ir.khamooshi.app.schedule.WeekScheduleCodec
 import ir.khamooshi.app.schedule.Window
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
-import java.time.DayOfWeek
 import java.time.LocalDate
 
 data class AppSettings(
-    val schedule: WeekSchedule = WeekSchedule.DEFAULT,
-    val selectedApps: Set<String> = emptySet(),
+    val effective: LockConfig = LockConfig(),
+    val pending: PendingConfig? = null,
     val sleepNow: Window? = null,
     val activeLock: ActiveLock? = null,
-)
+    val tempUnlock: TempUnlock? = null,
+    val onboardingDone: Boolean = false,
+    val warned30Night: LocalDate? = null,
+    val warned5Night: LocalDate? = null,
+) {
+    /** What the user asked for, including changes still waiting for the next night. */
+    val desired: LockConfig get() = pending?.config ?: effective
+}
 
 // A corrupt file is replaced with empty settings: nothing is selected, so nothing is blocked (fail open).
 private val Context.dataStore by preferencesDataStore(
@@ -40,10 +49,15 @@ class SettingsStore(private val context: Context) {
         .catch { emit(emptyPreferences()) }
         .map { read(it) }
 
-    suspend fun setSelectedApps(apps: Set<String>) = context.dataStore.edit { it[SELECTED] = apps }
-
-    suspend fun setDay(day: DayOfWeek, schedule: DaySchedule) =
-        context.dataStore.edit { it[dayKey(day)] = DayScheduleCodec.encode(schedule) }
+    suspend fun setConfig(effective: LockConfig, pending: PendingConfig?) = context.dataStore.edit {
+        writeConfig(it, effective, ENABLED, WEEK, APPS)
+        if (pending == null) {
+            listOf(P_ENABLED, P_WEEK, P_APPS, P_FROM).forEach { k -> it.remove(k) }
+        } else {
+            writeConfig(it, pending.config, P_ENABLED, P_WEEK, P_APPS)
+            it[P_FROM] = pending.fromNight.toEpochDay()
+        }
+    }
 
     suspend fun setSleepNow(window: Window) = context.dataStore.edit {
         it[SLEEP_START] = window.startMillis
@@ -53,7 +67,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setActiveLock(lock: ActiveLock?) = context.dataStore.edit {
         if (lock == null) {
-            it.remove(LOCK_NIGHT); it.remove(LOCK_END_WALL); it.remove(LOCK_END_ELAPSED); it.remove(LOCK_BOOT)
+            listOf(LOCK_NIGHT, LOCK_END_WALL, LOCK_END_ELAPSED, LOCK_BOOT).forEach { k -> it.remove(k) }
         } else {
             it[LOCK_NIGHT] = lock.night.toEpochDay()
             it[LOCK_END_WALL] = lock.endWallMillis
@@ -62,10 +76,45 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    suspend fun setTempUnlock(unlock: TempUnlock?) = context.dataStore.edit {
+        if (unlock == null) {
+            listOf(U_PKG, U_END_WALL, U_END_ELAPSED, U_BOOT, U_WARNED).forEach { k -> it.remove(k) }
+        } else {
+            it[U_PKG] = unlock.packageName
+            it[U_END_WALL] = unlock.endWallMillis
+            it[U_END_ELAPSED] = unlock.endElapsedMillis
+            if (unlock.bootCount != null) it[U_BOOT] = unlock.bootCount else it.remove(U_BOOT)
+            it[U_WARNED] = unlock.warned
+        }
+    }
+
+    suspend fun setOnboardingDone() = context.dataStore.edit { it[ONBOARDED] = true }
+
+    suspend fun setWarned(minutes: Int, night: LocalDate) = context.dataStore.edit {
+        it[if (minutes == 30) WARNED_30 else WARNED_5] = night.toEpochDay()
+    }
+
+    private fun writeConfig(
+        p: MutablePreferences,
+        c: LockConfig,
+        enabled: Preferences.Key<Boolean>,
+        week: Preferences.Key<String>,
+        apps: Preferences.Key<Set<String>>,
+    ) {
+        p[enabled] = c.enabled
+        p[week] = WeekScheduleCodec.encode(c.schedule)
+        p[apps] = c.apps
+    }
+
     private fun read(p: Preferences): AppSettings {
-        val schedule = WeekSchedule(
-            DayOfWeek.entries.associateWith { DayScheduleCodec.decode(p[dayKey(it)]) ?: DaySchedule() },
-        )
+        val effective = LockConfig(p[ENABLED] ?: true, WeekScheduleCodec.decode(p[WEEK]), p[APPS].orEmpty())
+        val pending = runCatching {
+            val from = p[P_FROM] ?: return@runCatching null
+            PendingConfig(
+                LockConfig(p[P_ENABLED] ?: true, WeekScheduleCodec.decode(p[P_WEEK]), p[P_APPS].orEmpty()),
+                LocalDate.ofEpochDay(from),
+            )
+        }.getOrNull()
         val sleepNow = runCatching {
             val start = p[SLEEP_START]; val end = p[SLEEP_END]; val night = p[SLEEP_NIGHT]
             if (start != null && end != null && night != null && end > start) {
@@ -78,11 +127,32 @@ class SettingsStore(private val context: Context) {
                 ActiveLock(LocalDate.ofEpochDay(night), wall, elapsed, p[LOCK_BOOT])
             } else null
         }.getOrNull()
-        return AppSettings(schedule, p[SELECTED].orEmpty(), sleepNow, lock)
+        val unlock = runCatching {
+            val pkg = p[U_PKG]; val wall = p[U_END_WALL]; val elapsed = p[U_END_ELAPSED]
+            if (pkg != null && wall != null && elapsed != null) {
+                TempUnlock(pkg, wall, elapsed, p[U_BOOT], p[U_WARNED] ?: false)
+            } else null
+        }.getOrNull()
+        return AppSettings(
+            effective = effective,
+            pending = pending,
+            sleepNow = sleepNow,
+            activeLock = lock,
+            tempUnlock = unlock,
+            onboardingDone = p[ONBOARDED] ?: false,
+            warned30Night = p[WARNED_30]?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() },
+            warned5Night = p[WARNED_5]?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() },
+        )
     }
 
     private companion object {
-        val SELECTED = stringSetPreferencesKey("selected_apps")
+        val ENABLED = booleanPreferencesKey("enabled")
+        val WEEK = stringPreferencesKey("week")
+        val APPS = stringSetPreferencesKey("selected_apps")
+        val P_ENABLED = booleanPreferencesKey("pending_enabled")
+        val P_WEEK = stringPreferencesKey("pending_week")
+        val P_APPS = stringSetPreferencesKey("pending_apps")
+        val P_FROM = longPreferencesKey("pending_from_night")
         val SLEEP_START = longPreferencesKey("sleep_now_start")
         val SLEEP_END = longPreferencesKey("sleep_now_end")
         val SLEEP_NIGHT = longPreferencesKey("sleep_now_night")
@@ -90,6 +160,13 @@ class SettingsStore(private val context: Context) {
         val LOCK_END_WALL = longPreferencesKey("lock_end_wall")
         val LOCK_END_ELAPSED = longPreferencesKey("lock_end_elapsed")
         val LOCK_BOOT = intPreferencesKey("lock_boot_count")
-        fun dayKey(day: DayOfWeek) = stringPreferencesKey("day_${day.value}")
+        val U_PKG = stringPreferencesKey("unlock_package")
+        val U_END_WALL = longPreferencesKey("unlock_end_wall")
+        val U_END_ELAPSED = longPreferencesKey("unlock_end_elapsed")
+        val U_BOOT = intPreferencesKey("unlock_boot_count")
+        val U_WARNED = booleanPreferencesKey("unlock_warned")
+        val ONBOARDED = booleanPreferencesKey("onboarding_done")
+        val WARNED_30 = longPreferencesKey("warned_30_night")
+        val WARNED_5 = longPreferencesKey("warned_5_night")
     }
 }

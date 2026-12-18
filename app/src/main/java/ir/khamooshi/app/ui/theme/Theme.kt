@@ -87,7 +87,7 @@ fun KhamooshiTheme(night: Boolean, content: @Composable () -> Unit) {
             surfaceVariant = p.pressed, outline = p.inputBorder,
         )
     }
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, LocalPalette provides p) {
         MaterialTheme(colorScheme = scheme, typography = KhamooshiTypography, content = content)
     }
 }

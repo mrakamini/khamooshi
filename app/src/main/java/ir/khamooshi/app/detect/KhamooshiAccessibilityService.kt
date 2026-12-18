@@ -21,7 +21,9 @@ class KhamooshiAccessibilityService : AccessibilityService() {
         try {
             if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
             val pkg = event.packageName?.toString() ?: return
-            if (khamooshi.lockController.shouldBlock(pkg)) BlockActivity.show(this, pkg)
+            val controller = khamooshi.lockController
+            controller.onForeground(pkg)
+            if (controller.shouldBlock(pkg)) BlockActivity.show(this, pkg)
         } catch (t: Throwable) {
             Log.w("A11yDetector", "event handling failed, failing open", t)
         }

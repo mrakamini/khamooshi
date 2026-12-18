@@ -5,5 +5,8 @@
     <string name="channel_lock">قفل شبانه</string>
     <string name="lock_running_title">خاموشی روشنه</string>
     <string name="lock_running_text">تا صبح اپ‌های انتخابی قفلن. تماس، پیامک و زنگ ساعت کار می‌کنن.</string>
+    <string name="channel_warnings">هشدار قبل از خاموشی</string>
+    <string name="channel_unlock">پایان باز شدن اضطراری</string>
+    <string name="channel_morning">گزارش صبح</string>
     <string name="block_this_app">این اپ</string>
 </resources>

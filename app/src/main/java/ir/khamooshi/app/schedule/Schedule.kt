@@ -50,6 +50,33 @@ data class ActiveLock(
 /** Wall time, time since boot, and which boot this is (null if the system does not say). */
 data class ClockSnapshot(val wallMillis: Long, val elapsedMillis: Long, val bootCount: Int?)
 
+/** Everything that decides what gets locked. */
+data class LockConfig(
+    val enabled: Boolean = true,
+    val schedule: WeekSchedule = WeekSchedule.DEFAULT,
+    val apps: Set<String> = emptySet(),
+)
+
+/** A loosening change waiting for [fromNight] (anti-impulse rule). */
+data class PendingConfig(val config: LockConfig, val fromNight: LocalDate)
+
+/** One app opened by an emergency unlock, until the end time. Same clock rules as [ActiveLock]. */
+data class TempUnlock(
+    val packageName: String,
+    val endWallMillis: Long,
+    val endElapsedMillis: Long,
+    val bootCount: Int?,
+    val warned: Boolean = false,
+) {
+    fun isActive(clock: ClockSnapshot): Boolean =
+        if (bootCount != null && bootCount == clock.bootCount) clock.elapsedMillis < endElapsedMillis
+        else clock.wallMillis < endWallMillis
+
+    fun remainingMillis(clock: ClockSnapshot): Long =
+        if (bootCount != null && bootCount == clock.bootCount) endElapsedMillis - clock.elapsedMillis
+        else endWallMillis - clock.wallMillis
+}
+
 /** Text form used in storage: "enabled,start,end", for example "1,1410,390". */
 object DayScheduleCodec {
     fun encode(d: DaySchedule) = "${if (d.enabled) 1 else 0},${d.startMinute},${d.endMinute}"
@@ -62,5 +89,20 @@ object DayScheduleCodec {
         val start = parts[1].toIntOrNull()?.takeIf { it in 0 until 1440 } ?: return null
         val end = parts[2].toIntOrNull()?.takeIf { it in 0 until 1440 } ?: return null
         return DaySchedule(enabled, start, end)
+    }
+}
+
+/** Whole week in one string: "6=1,1410,390;7=1,1410,390;...". Missing days use the default. */
+object WeekScheduleCodec {
+    fun encode(w: WeekSchedule): String =
+        java.time.DayOfWeek.entries.joinToString(";") { "${it.value}=${DayScheduleCodec.encode(w.forDay(it))}" }
+
+    fun decode(text: String?): WeekSchedule {
+        val parsed = text.orEmpty().split(';').mapNotNull { part ->
+            val (k, v) = part.split('=', limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            val day = k.toIntOrNull()?.takeIf { it in 1..7 }?.let { DayOfWeek.of(it) } ?: return@mapNotNull null
+            DayScheduleCodec.decode(v)?.let { day to it }
+        }.toMap()
+        return WeekSchedule(DayOfWeek.entries.associateWith { parsed[it] ?: DaySchedule() })
     }
 }
