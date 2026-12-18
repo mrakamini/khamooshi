@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">خاموشی</string>
+    <string name="accessibility_description">خاموشی فقط اسم اپی رو که باز می‌کنی می‌بینه تا اگه وقت خواب قفل بود، صفحه‌ی خاموشی رو نشون بده. متن صفحه، پیام‌ها و اعلان‌ها رو نمی‌خونه و چیزی از گوشی بیرون نمی‌ره.</string>
+    <string name="channel_lock">قفل شبانه</string>
+    <string name="lock_running_title">خاموشی روشنه</string>
+    <string name="lock_running_text">تا صبح اپ‌های انتخابی قفلن. تماس، پیامک و زنگ ساعت کار می‌کنن.</string>
+    <string name="block_this_app">این اپ</string>
+</resources>
