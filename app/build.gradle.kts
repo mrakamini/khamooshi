@@ -32,6 +32,9 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
+            // Until Phase 5 adds the real release key from GitHub secrets, the optimized test build
+            // is signed with the committed debug key, so it installs over earlier test builds.
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

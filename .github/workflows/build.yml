@@ -25,7 +25,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Test and build
-        run: ./gradlew test assembleDebug
+        run: ./gradlew test assembleDebug assembleRelease
 
       - name: Check that the app has no INTERNET permission
         run: |
@@ -37,7 +37,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: khamooshi-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
       - name: Publish APK as the "debug-latest" download
@@ -45,9 +47,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk khamooshi-debug.apk
+          cp app/build/outputs/apk/release/app-release.apk khamooshi-debug.apk
           gh release delete debug-latest --yes --cleanup-tag || true
           gh release create debug-latest khamooshi-debug.apk \
             --prerelease --target "$GITHUB_SHA" \
             --title "Latest test build" \
-            --notes "Debug build of commit $GITHUB_SHA. Installs over the previous test build."
+            --notes "Optimized test build of commit $GITHUB_SHA. Installs over the previous test build."

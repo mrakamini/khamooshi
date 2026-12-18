@@ -83,7 +83,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggleApp(pkg: String) {
         val current = settings.value?.selectedApps ?: return
-        if (pkg in controller.protectedApps()) return
+        if (_apps.value?.firstOrNull { it.packageName == pkg }?.alwaysOpen != false) return
         viewModelScope.launch { store.setSelectedApps(if (pkg in current) current - pkg else current + pkg) }
     }
 
