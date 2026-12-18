@@ -25,6 +25,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Test and build
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew test assembleDebug assembleRelease
 
       - name: Check that the app has no INTERNET permission

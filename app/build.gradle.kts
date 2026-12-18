@@ -14,8 +14,9 @@ android {
         applicationId = "ir.khamooshi.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI passes its run number so every build can install over the previous one.
+        versionCode = providers.environmentVariable("VERSION_CODE").orNull?.toIntOrNull() ?: 1
+        versionName = "1.0.${versionCode}"
     }
 
     signingConfigs {
@@ -26,6 +27,18 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        // The real release key exists only on GitHub Actions, from repository secrets.
+        // It is never committed; without it, release builds fall back to the debug key (test builds).
+        val releaseStore = providers.environmentVariable("RELEASE_KEYSTORE_FILE").orNull
+        if (releaseStore != null) {
+            create("release") {
+                storeFile = file(releaseStore)
+                storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").get()
+                keyAlias = "khamooshi"
+                // PKCS12 keystores use one password for the store and the key.
+                keyPassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").get()
+            }
+        }
     }
 
     buildTypes {
@@ -33,9 +46,7 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Until Phase 5 adds the real release key from GitHub secrets, the optimized test build
-            // is signed with the committed debug key, so it installs over earlier test builds.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
