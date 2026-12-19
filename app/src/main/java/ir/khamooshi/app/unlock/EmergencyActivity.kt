@@ -100,7 +100,8 @@ class EmergencyViewModel(app: Application) : AndroidViewModel(app) {
         packageName = pkg
         viewModelScope.launch {
             val count = controller.unlocksTonight()
-            val wait = UnlockRules.waitMinutes(count) * 60_000L
+            val base = controller.awaitLoaded().effective.waitMinutes
+            val wait = UnlockRules.waitMinutes(count, base) * 60_000L
             val nights = history.nightsSince(LocalDate.now().minusDays(60).toEpochDay()).first().map {
                 NightSummary(LocalDate.ofEpochDay(it.night), it.startWall, it.plannedEndWall, it.endWall, it.stops, it.unlocks)
             }
@@ -110,7 +111,7 @@ class EmergencyViewModel(app: Application) : AndroidViewModel(app) {
                     waitTotalMs = wait,
                     remainingMs = wait,
                     streak = NightStats.streak(nights),
-                    nextWaitMinutes = UnlockRules.waitMinutes(count + 1),
+                    nextWaitMinutes = UnlockRules.waitMinutes(count + 1, base),
                     loading = false,
                 )
             }

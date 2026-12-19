@@ -64,6 +64,7 @@ fun HomeScreen(
     onOpenSchedule: () -> Unit,
     onOpenApps: () -> Unit,
     onOpenReport: () -> Unit,
+    onOpenSettings: () -> Unit,
     onFixPermission: (OnboardingPage) -> Unit,
 ) {
     val settings by vm.settings.collectAsState()
@@ -81,7 +82,11 @@ fun HomeScreen(
     val tonight: LocalDate = lock?.night
         ?: LockEngine.nextNight(desired.schedule, now, zone, enabled = true)?.night
         ?: LocalDate.now()
-    val day = desired.schedule.forDay(tonight.dayOfWeek)
+    // Tonight follows the saved hours; a change still waiting starts on its own night.
+    val pending = s.pending
+    val tonightConfig = if (pending != null && tonight.isBefore(pending.fromNight)) s.effective else desired
+    val day = tonightConfig.schedule.forDay(tonight.dayOfWeek)
+    val lockEnd = lock?.let { Instant.ofEpochMilli(it.endWallMillis).atZone(zone) }
     val streak = NightStats.streak(nights)
 
     Column(
@@ -101,7 +106,9 @@ fun HomeScreen(
                     color = p.text,
                     modifier = Modifier.raised(p, 24.dp).padding(horizontal = 18.dp, vertical = 12.dp),
                 )
+                Spacer(Modifier.width(12.dp))
             }
+            RoundIconButton(ir.khamooshi.app.R.drawable.ic_settings, "تنظیمات", onOpenSettings)
         }
         Spacer(Modifier.height(20.dp))
 
@@ -149,14 +156,24 @@ fun HomeScreen(
             )
             Spacer(Modifier.height(18.dp))
         }
-        s.pending?.let {
-            Secondary("یه تغییر داری که از شب ${Fa.dayName(it.fromNight.dayOfWeek)} اعمال می‌شه.")
+        pending?.let {
+            val next = it.config.schedule.forDay(it.fromNight.dayOfWeek)
+            Secondary(
+                "ساعتی که تازه گذاشتی از شب ${Fa.dayName(it.fromNight.dayOfWeek)} اعمال می‌شه " +
+                    "(${Fa.clock(next.startMinute)} تا ${Fa.clock(next.endMinute)}). " +
+                    "چون وقتی عوضش کردی قفل روشن بود یا کمتر از یه ساعت بهش مونده بود، امشب همون ساعت قبلی می‌مونه.",
+            )
             Spacer(Modifier.height(14.dp))
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TimeTile("خاموشی", Fa.clock(day.startMinute), Modifier.weight(1f), onOpenSchedule)
-            TimeTile("روشن شدن", Fa.clock(day.endMinute), Modifier.weight(1f), onOpenSchedule)
+            TimeTile(
+                "روشن شدن",
+                lockEnd?.let { Fa.clock(it.hour, it.minute) } ?: Fa.clock(day.endMinute),
+                Modifier.weight(1f),
+                onOpenSchedule,
+            )
         }
         Spacer(Modifier.height(18.dp))
         RowButton("اپ‌های قفل‌شونده", "${Fa.digits(desired.apps.size)} اپ", onOpenApps)

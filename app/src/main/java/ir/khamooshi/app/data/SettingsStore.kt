@@ -50,11 +50,11 @@ class SettingsStore(private val context: Context) {
         .map { read(it) }
 
     suspend fun setConfig(effective: LockConfig, pending: PendingConfig?) = context.dataStore.edit {
-        writeConfig(it, effective, ENABLED, WEEK, APPS)
+        writeConfig(it, effective, ENABLED, WEEK, APPS, WAIT)
         if (pending == null) {
-            listOf(P_ENABLED, P_WEEK, P_APPS, P_FROM).forEach { k -> it.remove(k) }
+            listOf(P_ENABLED, P_WEEK, P_APPS, P_WAIT, P_FROM).forEach { k -> it.remove(k) }
         } else {
-            writeConfig(it, pending.config, P_ENABLED, P_WEEK, P_APPS)
+            writeConfig(it, pending.config, P_ENABLED, P_WEEK, P_APPS, P_WAIT)
             it[P_FROM] = pending.fromNight.toEpochDay()
         }
     }
@@ -100,18 +100,24 @@ class SettingsStore(private val context: Context) {
         enabled: Preferences.Key<Boolean>,
         week: Preferences.Key<String>,
         apps: Preferences.Key<Set<String>>,
+        wait: Preferences.Key<Int>,
     ) {
         p[enabled] = c.enabled
         p[week] = WeekScheduleCodec.encode(c.schedule)
         p[apps] = c.apps
+        p[wait] = c.waitMinutes
     }
 
+    private fun readWait(v: Int?) = v?.takeIf { it in 1..60 } ?: LockConfig.DEFAULT_WAIT
+
     private fun read(p: Preferences): AppSettings {
-        val effective = LockConfig(p[ENABLED] ?: true, WeekScheduleCodec.decode(p[WEEK]), p[APPS].orEmpty())
+        val effective = LockConfig(p[ENABLED] ?: true, WeekScheduleCodec.decode(p[WEEK]), p[APPS].orEmpty(), readWait(p[WAIT]))
         val pending = runCatching {
             val from = p[P_FROM] ?: return@runCatching null
             PendingConfig(
-                LockConfig(p[P_ENABLED] ?: true, WeekScheduleCodec.decode(p[P_WEEK]), p[P_APPS].orEmpty()),
+                LockConfig(
+                    p[P_ENABLED] ?: true, WeekScheduleCodec.decode(p[P_WEEK]), p[P_APPS].orEmpty(), readWait(p[P_WAIT]),
+                ),
                 LocalDate.ofEpochDay(from),
             )
         }.getOrNull()
@@ -152,6 +158,8 @@ class SettingsStore(private val context: Context) {
         val P_ENABLED = booleanPreferencesKey("pending_enabled")
         val P_WEEK = stringPreferencesKey("pending_week")
         val P_APPS = stringSetPreferencesKey("pending_apps")
+        val WAIT = intPreferencesKey("wait_minutes")
+        val P_WAIT = intPreferencesKey("pending_wait_minutes")
         val P_FROM = longPreferencesKey("pending_from_night")
         val SLEEP_START = longPreferencesKey("sleep_now_start")
         val SLEEP_END = longPreferencesKey("sleep_now_end")

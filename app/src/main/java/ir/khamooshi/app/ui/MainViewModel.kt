@@ -171,6 +171,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         apply(d.copy(apps = allowed.toSet()), strictNote = "ذخیره شد. اپ‌های جدید همین امشب قفل می‌شن.")
     }
 
+    fun setWaitMinutes(minutes: Int) {
+        val d = settings.value?.desired ?: return
+        apply(d.copy(waitMinutes = minutes), strictNote = "ثبت شد و همین الان اعمال شد.")
+    }
+
     fun sleepNow() {
         viewModelScope.launch {
             controller.sleepNow()

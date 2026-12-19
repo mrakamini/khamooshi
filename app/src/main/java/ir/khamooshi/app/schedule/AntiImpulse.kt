@@ -48,6 +48,7 @@ object AntiImpulse {
             java.time.DayOfWeek.entries.associateWith { stricterDay(a.schedule.forDay(it), b.schedule.forDay(it)) },
         ),
         apps = a.apps + b.apps,
+        waitMinutes = maxOf(a.waitMinutes, b.waitMinutes),
     )
 
     private fun stricterDay(a: DaySchedule, b: DaySchedule): DaySchedule = when {

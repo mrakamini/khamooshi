@@ -92,6 +92,16 @@ object LockEngine {
         return Evaluation(null, changed = stored != null)
     }
 
+    /**
+     * The running [lock] made to end at [newEndWallMillis] if that is later (stricter), else null.
+     * An earlier end never shortens a running lock (anti-impulse rule). At most 24 hours of extra.
+     */
+    fun extendedLock(lock: ActiveLock, newEndWallMillis: Long): ActiveLock? {
+        val extra = newEndWallMillis - lock.endWallMillis
+        if (extra <= 0 || extra > 24 * 60 * 60_000L) return null
+        return lock.copy(endWallMillis = newEndWallMillis, endElapsedMillis = lock.endElapsedMillis + extra)
+    }
+
     /** When to wake up next: the end of the current lock, or the start of the next scheduled night. */
     fun nextEdge(
         schedule: WeekSchedule,

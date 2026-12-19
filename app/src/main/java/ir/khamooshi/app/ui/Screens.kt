@@ -109,6 +109,16 @@ fun ScheduleScreen(vm: MainViewModel, onBack: () -> Unit) {
         )
         Spacer(Modifier.height(20.dp))
         Notice(vm)
+        s.pending?.let {
+            Text(
+                "ساعت‌هایی که این‌جا می‌بینی از شب ${Fa.dayName(it.fromNight.dayOfWeek)} اعمال می‌شن. " +
+                    "تا اون موقع ساعت‌های قبلی سر جاشونه.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = p.text,
+                modifier = Modifier.fillMaxWidth().pressed(p, 20.dp).padding(16.dp),
+            )
+            Spacer(Modifier.height(16.dp))
+        }
         NeuPanel {
             WeekSchedule.WEEK_ORDER.forEachIndexed { i, day ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(p.inputBorder.copy(alpha = 0.5f)))

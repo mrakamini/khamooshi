@@ -157,7 +157,9 @@ private fun BlockScreen(
             delay(15_000)
         }
     }
-    val lock = remember(now) { context.khamooshi.lockController.currentLock() }
+    val controller = context.khamooshi.lockController
+    val lock = remember(now) { controller.currentLock() }
+    val pending = remember(now) { controller.settings.value?.pending }
     val zone = ZoneId.systemDefault()
     val nowTime = Instant.ofEpochMilli(now).atZone(zone)
     val end = lock?.let { Instant.ofEpochMilli(it.endWallMillis).atZone(zone) }
@@ -204,6 +206,15 @@ private fun BlockScreen(
             color = p.secondaryText,
             textAlign = TextAlign.Center,
         )
+        if (pending != null && lock != null && lock.night.isBefore(pending.fromNight)) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "ساعتی که تازه عوض کردی از شب ${Fa.dayName(pending.fromNight.dayOfWeek)} اعمال می‌شه، نه امشب.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = p.secondaryText,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(Modifier.height(56.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             NeuButton("تماس", Modifier.weight(1f), icon = R.drawable.ic_call, minHeight = 104.dp, radius = 24.dp, onClick = onCall)

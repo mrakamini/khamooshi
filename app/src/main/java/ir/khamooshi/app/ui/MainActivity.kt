@@ -2,7 +2,9 @@ package ir.khamooshi.app.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -20,10 +22,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import ir.khamooshi.app.ui.theme.DayPalette
+import ir.khamooshi.app.ui.theme.LocalPalette
 import ir.khamooshi.app.ui.theme.KhamooshiTheme
 
-enum class Screen { HOME, SCHEDULE, APPS, REPORT, ONBOARDING, FIX }
+enum class Screen { HOME, SCHEDULE, APPS, REPORT, ONBOARDING, FIX, SETTINGS, ABOUT, GUIDE }
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -34,7 +36,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openRequest = intent.getStringExtra(EXTRA_OPEN)
         setContent {
-            KhamooshiTheme(night = false) {
+            // While the lock is on, the whole app turns dark so it does not wake the eyes up.
+            val lock by vm.lock.collectAsState()
+            val night = lock != null
+            LaunchedEffect(night) {
+                val bars = if (night) SystemBarStyle.dark(Color.TRANSPARENT)
+                else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+            KhamooshiTheme(night = night) {
                 App(vm, openRequest) { openRequest = null }
             }
         }
@@ -60,6 +70,7 @@ private fun App(vm: MainViewModel, openRequest: String?, onOpenHandled: () -> Un
     val settings by vm.settings.collectAsState()
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     var fixPage by rememberSaveable { mutableStateOf(OnboardingPage.ACCESSIBILITY) }
+    var fromSettings by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(Unit) {
         vm.onResume()
@@ -73,7 +84,7 @@ private fun App(vm: MainViewModel, openRequest: String?, onOpenHandled: () -> Un
     }
 
     val s = settings
-    Box(Modifier.fillMaxSize().background(DayPalette.background)) {
+    Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
         if (s == null) return@Box
         if (!s.onboardingDone && screen != Screen.APPS) {
             OnboardingScreen(vm, OnboardingPage.WELCOME, single = false) {
@@ -82,19 +93,46 @@ private fun App(vm: MainViewModel, openRequest: String?, onOpenHandled: () -> Un
             }
             return@Box
         }
-        BackHandler(enabled = screen != Screen.HOME) { screen = Screen.HOME }
+        // Pages opened from settings go back to settings.
+        val parent = when (screen) {
+            Screen.ABOUT, Screen.GUIDE -> Screen.SETTINGS
+            Screen.FIX, Screen.SCHEDULE, Screen.APPS -> if (fromSettings) Screen.SETTINGS else Screen.HOME
+            else -> Screen.HOME
+        }
+        fun back() {
+            if (parent == Screen.HOME) fromSettings = false
+            screen = parent
+        }
+        fun open(target: Screen, viaSettings: Boolean) {
+            vm.clearNotice()
+            fromSettings = viaSettings
+            screen = target
+        }
+        BackHandler(enabled = screen != Screen.HOME) { back() }
         when (screen) {
             Screen.HOME, Screen.ONBOARDING -> HomeScreen(
                 vm,
-                onOpenSchedule = { vm.clearNotice(); screen = Screen.SCHEDULE },
-                onOpenApps = { vm.clearNotice(); screen = Screen.APPS },
-                onOpenReport = { screen = Screen.REPORT },
-                onFixPermission = { fixPage = it; screen = Screen.FIX },
+                onOpenSchedule = { open(Screen.SCHEDULE, false) },
+                onOpenApps = { open(Screen.APPS, false) },
+                onOpenReport = { open(Screen.REPORT, false) },
+                onOpenSettings = { open(Screen.SETTINGS, false) },
+                onFixPermission = { fixPage = it; open(Screen.FIX, false) },
             )
-            Screen.SCHEDULE -> ScheduleScreen(vm) { screen = Screen.HOME }
-            Screen.APPS -> AppsScreen(vm) { screen = Screen.HOME }
-            Screen.REPORT -> ReportScreen(vm) { screen = Screen.HOME }
-            Screen.FIX -> OnboardingScreen(vm, fixPage, single = true) { screen = Screen.HOME }
+            Screen.SCHEDULE -> ScheduleScreen(vm) { back() }
+            Screen.APPS -> AppsScreen(vm) { back() }
+            Screen.REPORT -> ReportScreen(vm) { back() }
+            Screen.FIX -> OnboardingScreen(vm, fixPage, single = true) { back() }
+            Screen.SETTINGS -> SettingsScreen(
+                vm,
+                onBack = { back() },
+                onOpenSchedule = { open(Screen.SCHEDULE, true) },
+                onOpenApps = { open(Screen.APPS, true) },
+                onFixPermission = { fixPage = it; open(Screen.FIX, true) },
+                onOpenGuide = { open(Screen.GUIDE, true) },
+                onOpenAbout = { open(Screen.ABOUT, true) },
+            )
+            Screen.ABOUT -> AboutScreen { back() }
+            Screen.GUIDE -> OnboardingScreen(vm, OnboardingPage.WELCOME, single = false, replay = true) { back() }
         }
     }
 }

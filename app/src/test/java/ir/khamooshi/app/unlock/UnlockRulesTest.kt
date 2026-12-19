@@ -54,4 +54,11 @@ class UnlockRulesTest {
         assertEquals(ReasonCheck.Ok, UnlockRules.checkReason(reason, emptySet()))
         assertEquals(ReasonCheck.SameAsBefore, UnlockRules.checkReason(reason.replace('ی', 'ي'), previous))
     }
+
+    @Test fun `a shorter base wait doubles the same way`() {
+        assertEquals(2, UnlockRules.waitMinutes(0, base = 2))
+        assertEquals(4, UnlockRules.waitMinutes(1, base = 2))
+        assertEquals(8, UnlockRules.waitMinutes(3, base = 2))
+        assertEquals(1, UnlockRules.waitMinutes(0, base = 0))
+    }
 }

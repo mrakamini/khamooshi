@@ -6,11 +6,17 @@ object UnlockRules {
     const val UNLOCK_MINUTES = 10L
     const val WARNING_BEFORE_END_MS = 60_000L
 
-    /** Wait before the next unlock tonight: first 5 minutes, second 10, third and later 20. */
-    fun waitMinutes(unlocksSoFarTonight: Int): Int = when {
-        unlocksSoFarTonight <= 0 -> 5
-        unlocksSoFarTonight == 1 -> 10
-        else -> 20
+    /**
+     * Wait before the next unlock tonight. The first wait is [base] minutes (5 unless the user
+     * changed it), the second twice that and the third and later four times.
+     */
+    fun waitMinutes(unlocksSoFarTonight: Int, base: Int = 5): Int {
+        val b = base.coerceAtLeast(1)
+        return when {
+            unlocksSoFarTonight <= 0 -> b
+            unlocksSoFarTonight == 1 -> b * 2
+            else -> b * 4
+        }
     }
 
     sealed interface ReasonCheck {

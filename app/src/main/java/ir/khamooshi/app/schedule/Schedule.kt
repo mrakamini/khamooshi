@@ -55,7 +55,14 @@ data class LockConfig(
     val enabled: Boolean = true,
     val schedule: WeekSchedule = WeekSchedule.DEFAULT,
     val apps: Set<String> = emptySet(),
-)
+    /** Wait before the first emergency unlock of a night, in minutes. Later ones double. */
+    val waitMinutes: Int = DEFAULT_WAIT,
+) {
+    companion object {
+        const val DEFAULT_WAIT = 5
+        val WAIT_CHOICES = listOf(1, 2, 3, 5, 10)
+    }
+}
 
 /** A loosening change waiting for [fromNight] (anti-impulse rule). */
 data class PendingConfig(val config: LockConfig, val fromNight: LocalDate)

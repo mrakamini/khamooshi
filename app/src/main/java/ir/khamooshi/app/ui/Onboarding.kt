@@ -96,7 +96,13 @@ fun Context.openAppDetails() {
  * With [single], only that page is shown (fixing a permission from the home screen).
  */
 @Composable
-fun OnboardingScreen(vm: MainViewModel, start: OnboardingPage, single: Boolean, onFinish: () -> Unit) {
+fun OnboardingScreen(
+    vm: MainViewModel,
+    start: OnboardingPage,
+    single: Boolean,
+    replay: Boolean = false,
+    onFinish: () -> Unit,
+) {
     val perms by vm.permissions.collectAsState()
     var page by rememberSaveable { mutableStateOf(start) }
     val pages = pagesFor(perms)
@@ -229,7 +235,10 @@ fun OnboardingScreen(vm: MainViewModel, start: OnboardingPage, single: Boolean, 
                 OnboardingPage.PHONE_BRAND -> BrandGuide(context)
                 OnboardingPage.DONE -> {
                     Title("همه چی آماده‌ست")
-                    Body("حالا اپ‌هایی که می‌خوای شب‌ها قفل بشن رو انتخاب کن.")
+                    Body(
+                        if (replay) "اگه دسترسی‌ای خاموش بود، از تنظیمات هم می‌تونی روشنش کنی."
+                        else "حالا اپ‌هایی که می‌خوای شب‌ها قفل بشن رو انتخاب کن.",
+                    )
                 }
             }
         }
@@ -237,7 +246,7 @@ fun OnboardingScreen(vm: MainViewModel, start: OnboardingPage, single: Boolean, 
             when {
                 single -> "برگشت"
                 page == OnboardingPage.WELCOME -> "شروع کنیم"
-                page == OnboardingPage.DONE -> "انتخاب اپ‌ها"
+                page == OnboardingPage.DONE -> if (replay) "تموم شد" else "انتخاب اپ‌ها"
                 else -> "بعدی"
             },
             onClick = { if (page == OnboardingPage.DONE) onFinish() else next() },

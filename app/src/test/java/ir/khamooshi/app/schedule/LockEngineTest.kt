@@ -182,4 +182,19 @@ class LockEngineTest {
         val off = WeekSchedule(DayOfWeek.entries.associateWith { DaySchedule(enabled = false) })
         assertNull(LockEngine.nextEdge(off, null, clock(at(saturday, 12, 0)), tehran))
     }
+
+    // ---- Changing the end time while a lock runs ----
+
+    @Test fun `a later end extends the running lock by the same amount on both clocks`() {
+        val lock = ActiveLock(saturday, at(saturday.plusDays(1), 5, 30), 5_000_000L, 7)
+        val longer = LockEngine.extendedLock(lock, at(saturday.plusDays(1), 6, 30))!!
+        assertEquals(at(saturday.plusDays(1), 6, 30), longer.endWallMillis)
+        assertEquals(5_000_000L + 60 * 60_000L, longer.endElapsedMillis)
+    }
+
+    @Test fun `an earlier end never shortens the running lock`() {
+        val lock = ActiveLock(saturday, at(saturday.plusDays(1), 6, 30), 5_000_000L, 7)
+        assertNull(LockEngine.extendedLock(lock, at(saturday.plusDays(1), 5, 30)))
+        assertNull(LockEngine.extendedLock(lock, lock.endWallMillis))
+    }
 }

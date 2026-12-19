@@ -130,7 +130,11 @@ fun NeuButton(
 
 /** Round back button. In right-to-left layout the arrow points right. */
 @Composable
-fun BackButton(onClick: () -> Unit) {
+fun BackButton(onClick: () -> Unit) = RoundIconButton(R.drawable.ic_back, "برگشت", onClick)
+
+/** A round 48dp raised button with one icon. */
+@Composable
+fun RoundIconButton(icon: Int, description: String, onClick: () -> Unit) {
     val p = LocalPalette.current
     val interaction = remember { MutableInteractionSource() }
     Box(
@@ -139,10 +143,10 @@ fun BackButton(onClick: () -> Unit) {
             .neuInteractive(p, interaction, 24.dp)
             .clip(CircleShape)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "برگشت" },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_back), contentDescription = null, tint = p.accent, modifier = Modifier.size(24.dp))
+        Icon(painterResource(icon), contentDescription = null, tint = p.accent, modifier = Modifier.size(24.dp))
     }
 }
 

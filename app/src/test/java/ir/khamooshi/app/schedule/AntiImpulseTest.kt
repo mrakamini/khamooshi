@@ -106,4 +106,18 @@ class AntiImpulseTest {
         assertNull(LockEngine.scheduledWindowAt(base.schedule, at(saturday, 23, 45), zone, enabled = false))
         assertNull(LockEngine.nextNight(base.schedule, at(saturday, 12, 0), zone, enabled = false))
     }
+
+    @Test fun `a shorter emergency wait while guarded waits for the next night`() {
+        val night = LocalDate.of(2026, 12, 19)
+        val r = AntiImpulse.request(base, base.copy(waitMinutes = 1), night)
+        assertEquals(5, r.effective.waitMinutes)
+        assertEquals(1, r.pending!!.config.waitMinutes)
+        assertEquals(night.plusDays(1), r.pending!!.fromNight)
+    }
+
+    @Test fun `a longer emergency wait applies at once`() {
+        val r = AntiImpulse.request(base, base.copy(waitMinutes = 10), LocalDate.of(2026, 12, 19))
+        assertEquals(10, r.effective.waitMinutes)
+        assertNull(r.pending)
+    }
 }

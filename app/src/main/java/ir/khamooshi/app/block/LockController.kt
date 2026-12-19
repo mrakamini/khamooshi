@@ -139,8 +139,16 @@ class LockController(
     /** Applies a settings change with the anti-impulse rule. The result says if part of it waits. */
     suspend fun requestConfig(requested: LockConfig): AntiImpulse.Result {
         val s = awaitLoaded()
+        val lock = currentLock()
         val result = AntiImpulse.request(s.effective, requested, guardedNight())
         store.setConfig(result.effective, result.pending)
+        // A later end time is stricter, so it applies to the lock that is already running.
+        if (lock != null) {
+            LockEngine.nightWindow(result.effective.schedule, lock.night, ZoneId.systemDefault(), ignoreEnabled = true)
+                ?.endMillis
+                ?.let { LockEngine.extendedLock(lock, it) }
+                ?.let { store.setActiveLock(it) }
+        }
         return result
     }
 
