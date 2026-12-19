@@ -59,7 +59,7 @@ import ir.khamooshi.app.ui.theme.raised
 /** Who made the app and how to reach them. Empty values are not shown. */
 object AboutInfo {
     /** The family studio name shown above the makers. Empty = not shown. */
-    const val STUDIO = ""
+    const val STUDIO = "خاندان امینی"
     const val MAKER = "پدر و پسر، رسول و محمدرضا امینی"
     const val SUPPORT_EMAIL = ""
     const val SUPPORT_TELEGRAM = "mrak616" // username without @
