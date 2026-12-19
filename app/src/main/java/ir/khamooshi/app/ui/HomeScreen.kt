@@ -89,13 +89,13 @@ fun HomeScreen(
     val lockEnd = lock?.let { Instant.ofEpochMilli(it.endWallMillis).atZone(zone) }
     val streak = NightStats.streak(nights)
 
+    // The main button stays fixed at the bottom so it is visible on short screens without scrolling.
+    Column(Modifier.fillMaxSize().background(p.background).safeDrawingPadding()) {
     Column(
         Modifier
-            .fillMaxSize()
-            .background(p.background)
-            .safeDrawingPadding()
+            .weight(1f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 20.dp),
+            .padding(start = 22.dp, end = 22.dp, top = 16.dp, bottom = 8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("خاموشی", style = MaterialTheme.typography.titleLarge, color = p.text, modifier = Modifier.weight(1f))
@@ -110,7 +110,7 @@ fun HomeScreen(
             }
             RoundIconButton(ir.khamooshi.app.R.drawable.ic_settings, "تنظیمات", onOpenSettings)
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(16.dp))
 
         missingPermission(perms)?.let { (page, text) ->
             Column(Modifier.fillMaxWidth().raised(p, 24.dp).padding(18.dp)) {
@@ -126,13 +126,15 @@ fun HomeScreen(
                 val end = Instant.ofEpochMilli(lock!!.endWallMillis).atZone(zone)
                 "خاموشی روشنه تا ${Fa.clock(end.hour, end.minute)}. شب بخیر."
             }
-            !desired.enabled -> "خاموشی خاموشه. هر وقت خواستی کلید رو بزن."
+            !tonightConfig.enabled -> "خاموشی خاموشه. هر وقت خواستی کلید رو بزن."
+            !desired.enabled && day.enabled ->
+                "امشب ساعت ${Fa.clock(day.startMinute)} قفل هنوز روشن می‌شه. از فردا شب خاموشه."
             desired.apps.isEmpty() -> "هنوز اپی انتخاب نکردی. از پایین انتخاب کن."
             !day.enabled -> "امشب استراحت داری. خاموشی روشن نمی‌شه."
             else -> "امشب ساعت ${Fa.clock(day.startMinute)} ${Fa.digits(desired.apps.size)} اپ خاموش می‌شه."
         }
-        Text(headline, style = MaterialTheme.typography.headlineMedium, color = p.text)
-        Spacer(Modifier.height(36.dp))
+        Text(headline, style = MaterialTheme.typography.titleLarge, color = p.text)
+        Spacer(Modifier.height(20.dp))
 
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             WallSwitch(
@@ -140,12 +142,13 @@ fun HomeScreen(
                 label = when {
                     lock != null -> "قفله"
                     desired.enabled -> "آماده"
+                    tonightConfig.enabled -> "از فردا خاموش"
                     else -> "خاموش"
                 },
                 onToggle = { vm.setEnabled(!desired.enabled) },
             )
         }
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(20.dp))
 
         notice?.let {
             Text(
@@ -185,13 +188,14 @@ fun HomeScreen(
             Spacer(Modifier.height(18.dp))
             RowButton("گزارش دیشب", "", onOpenReport)
         }
-        Spacer(Modifier.height(22.dp))
+    }
+    Box(Modifier.padding(start = 22.dp, end = 22.dp, top = 6.dp, bottom = 14.dp)) {
         PrimaryButton(
             if (lock == null) "همین الان می‌خوابم" else "قفل روشنه، شب بخیر",
             enabled = lock == null,
             onClick = { vm.sleepNow() },
         )
-        Spacer(Modifier.height(8.dp))
+    }
     }
 }
 
@@ -210,16 +214,16 @@ private fun TimeTile(title: String, value: String, modifier: Modifier, onClick: 
     val interaction = remember { MutableInteractionSource() }
     Column(
         modifier
-            .heightIn(min = 96.dp)
+            .heightIn(min = 84.dp)
             .neuInteractive(p, interaction)
             .clip(RoundedCornerShape(24.dp))
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 14.dp),
+            .padding(vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium, color = p.secondaryText)
-        Text(value, style = MaterialTheme.typography.displaySmall, color = p.text)
+        Text(value, style = MaterialTheme.typography.headlineMedium, color = p.text)
     }
 }
 
@@ -256,9 +260,9 @@ fun WallSwitch(on: Boolean, label: String, onToggle: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
-            .size(width = 186.dp, height = 232.dp)
-            .raised(p, 44.dp)
-            .clip(RoundedCornerShape(44.dp))
+            .size(width = 156.dp, height = 192.dp)
+            .raised(p, 38.dp)
+            .clip(RoundedCornerShape(38.dp))
             .clickable(interaction, indication = null) {
                 view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 onToggle()
@@ -272,18 +276,18 @@ fun WallSwitch(on: Boolean, label: String, onToggle: () -> Unit) {
     ) {
         Column(
             Modifier
-                .size(width = 112.dp, height = 172.dp)
+                .size(width = 96.dp, height = 144.dp)
                 .graphicsLayer {
                     rotationX = tilt
                     cameraDistance = 12f * density
                 }
-                .raised(p, 34.dp),
+                .raised(p, 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             Box(
                 Modifier
-                    .size(16.dp)
+                    .size(14.dp)
                     .shadow((10 * glow).dp, CircleShape, ambientColor = PrimaryEnd, spotColor = PrimaryEnd)
                     .background(
                         Brush.radialGradient(
@@ -295,11 +299,11 @@ fun WallSwitch(on: Boolean, label: String, onToggle: () -> Unit) {
                         CircleShape,
                     ),
             )
-            Spacer(Modifier.height(38.dp))
+            Spacer(Modifier.height(26.dp))
             Box(Modifier.width(36.dp).height(4.dp).background(p.secondaryText, RoundedCornerShape(2.dp)))
             Spacer(Modifier.weight(1f))
-            Text(label, style = MaterialTheme.typography.titleMedium, color = p.text, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = p.text, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

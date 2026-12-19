@@ -119,6 +119,10 @@ fun ScheduleScreen(vm: MainViewModel, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
         }
+        AllNightsRow(s.desired.schedule, vm)
+        Spacer(Modifier.height(20.dp))
+        Text("یا برای هر شب جدا", style = MaterialTheme.typography.titleMedium, color = p.text)
+        Spacer(Modifier.height(12.dp))
         NeuPanel {
             WeekSchedule.WEEK_ORDER.forEachIndexed { i, day ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(1.dp).background(p.inputBorder.copy(alpha = 0.5f)))
@@ -127,6 +131,40 @@ fun ScheduleScreen(vm: MainViewModel, onBack: () -> Unit) {
         }
         Spacer(Modifier.height(24.dp))
         PrimaryButton("تموم شد", onClick = onBack)
+    }
+}
+
+/** One start and end time for the whole week. Shows a time only when every night already shares it. */
+@Composable
+private fun AllNightsRow(schedule: WeekSchedule, vm: MainViewModel) {
+    val context = LocalContext.current
+    val p = LocalPalette.current
+    val days = WeekSchedule.WEEK_ORDER.map { schedule.forDay(it) }
+    val start = days.map { it.startMinute }.distinct().singleOrNull()
+    val end = days.map { it.endMinute }.distinct().singleOrNull()
+    fun pick(initial: Int, done: (Int) -> Unit) {
+        TimePickerDialog(context, { _, h, m -> done(h * 60 + m) }, initial / 60, initial % 60, true).show()
+    }
+    Column(Modifier.fillMaxWidth().raised(p, 24.dp).padding(18.dp)) {
+        Text("همه‌ی شب‌ها با هم", style = MaterialTheme.typography.titleMedium, color = p.text)
+        Spacer(Modifier.height(4.dp))
+        Secondary("یه بار بزن، برای هر هفت شب ثبت می‌شه.")
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NeuButton(
+                start?.let { "خاموشی ${Fa.clock(it)}" } ?: "ساعت خاموشی",
+                Modifier.weight(1f),
+                minHeight = 56.dp,
+                radius = 18.dp,
+            ) { pick(start ?: days.first().startMinute) { vm.setAllDays(startMinute = it) } }
+            Spacer(Modifier.width(12.dp))
+            NeuButton(
+                end?.let { "روشن ${Fa.clock(it)}" } ?: "ساعت روشن شدن",
+                Modifier.weight(1f),
+                minHeight = 56.dp,
+                radius = 18.dp,
+            ) { pick(end ?: days.first().endMinute) { vm.setAllDays(endMinute = it) } }
+        }
     }
 }
 

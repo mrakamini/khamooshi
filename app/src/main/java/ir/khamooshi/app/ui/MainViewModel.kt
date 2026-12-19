@@ -140,12 +140,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** True if loosening the lock right now would only apply from the next night. */
     fun looseningIsDelayed(): Boolean = controller.guardedNight() != null
 
-    private fun apply(requested: LockConfig, strictNote: String? = null) {
+    private fun apply(requested: LockConfig, strictNote: String? = null, delayedNote: String? = null) {
         viewModelScope.launch {
             val before = settings.value?.effective
             val r = controller.requestConfig(requested)
             _notice.value = when {
-                r.delayed -> "این تغییر از فردا شب اعمال می‌شه، چون قفل روشنه یا کمتر از یه ساعت بهش مونده. " +
+                r.delayed -> delayedNote ?: "این تغییر از فردا شب اعمال می‌شه، چون قفل روشنه یا کمتر از یه ساعت بهش مونده. " +
                     "این‌جوری یه تصمیم لحظه‌ای نمی‌تونه امشبت رو خراب کنه."
                 before != null && r.effective != before && AntiImpulse.stricterOf(before, requested) == requested ->
                     strictNote
@@ -157,7 +157,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setEnabled(on: Boolean) {
         val d = settings.value?.desired ?: return
-        apply(d.copy(enabled = on))
+        apply(
+            d.copy(enabled = on),
+            delayedNote = "خاموش کردن از فردا شب اعمال می‌شه. امشب قفل مثل همیشه کار می‌کنه، " +
+                "چون یا الان روشنه یا کمتر از یه ساعت بهش مونده. " +
+                "این‌جوری اگه نصف‌شب وسوسه شدی، نمی‌تونی با یه دکمه قفل رو برداری.",
+        )
+    }
+
+    /** Sets the same start or end time on every night, keeping which nights are on. */
+    fun setAllDays(startMinute: Int? = null, endMinute: Int? = null) {
+        val d = settings.value?.desired ?: return
+        val week = ir.khamooshi.app.schedule.WeekSchedule(
+            DayOfWeek.entries.associateWith { day ->
+                val old = d.schedule.forDay(day)
+                old.copy(startMinute = startMinute ?: old.startMinute, endMinute = endMinute ?: old.endMinute)
+            },
+        )
+        apply(d.copy(schedule = week), strictNote = "برای همه‌ی شب‌ها ثبت شد.")
     }
 
     fun setDay(day: DayOfWeek, schedule: DaySchedule) {
