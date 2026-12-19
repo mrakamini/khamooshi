@@ -8,6 +8,9 @@ import ir.khamooshi.app.data.AppSettings
 import ir.khamooshi.app.data.HistoryDao
 import ir.khamooshi.app.data.NightEntity
 import ir.khamooshi.app.data.SettingsStore
+import ir.khamooshi.app.data.SoundPrefs
+import ir.khamooshi.app.sound.SleepSoundKind
+import ir.khamooshi.app.sound.SleepSoundService
 import ir.khamooshi.app.data.UnlockEntity
 import ir.khamooshi.app.detect.Detectors
 import ir.khamooshi.app.detect.ForegroundTracker
@@ -159,6 +162,40 @@ class LockController(
             ?.let { store.setSleepNow(it) }
     }
 
+    // ---------------------------------------------------------------- sleep sound
+
+    /**
+     * Starts the chosen sound for the night if auto-play is on, it is not playing, and the user
+     * has not stopped it tonight. Called when the lock starts and when a night screen opens.
+     */
+    fun autoStartSound() {
+        try {
+            val s = settings.value ?: return
+            val lock = currentLock() ?: return
+            if (!s.sound.auto || s.sound.stoppedNight == lock.night) return
+            if (SleepSoundService.playing.value != null) return
+            SleepSoundService.start(context, s.sound.kind, s.sound.timerMinutes)
+        } catch (t: Throwable) {
+            Log.w(TAG, "could not auto-start sound", t)
+        }
+    }
+
+    /** Plays [kind] now, from a button. */
+    suspend fun playSound(kind: SleepSoundKind) {
+        val s = awaitLoaded()
+        store.setSound(s.sound.copy(kind = kind, stoppedNight = null))
+        SleepSoundService.start(context, kind, s.sound.timerMinutes)
+    }
+
+    /** Stops the sound, from a button. During a lock it then stays off for the rest of the night. */
+    suspend fun stopSound() {
+        SleepSoundService.stop(context)
+        val s = awaitLoaded()
+        currentLock()?.let { store.setSound(s.sound.copy(stoppedNight = it.night)) }
+    }
+
+    suspend fun setSoundPrefs(prefs: SoundPrefs) = store.setSound(prefs)
+
     // ---------------------------------------------------------------- emergency unlock
 
     suspend fun unlocksTonight(): Int = currentLock()?.let { history.countUnlocks(it.night.toEpochDay()) } ?: 0
@@ -273,6 +310,9 @@ class LockController(
                 store.setActiveLock(new)
                 if (new != null && (old == null || old.night != new.night)) {
                     history.insertNight(NightEntity(new.night.toEpochDay(), c.wallMillis, new.endWallMillis))
+                    // May be refused while the app is in the background; then a night screen starts it.
+                    awaitStored(new)
+                    autoStartSound()
                 }
                 if (old != null && (new == null || old.night != new.night)) onLockEnded(old, c)
             } catch (t: Throwable) {
@@ -286,6 +326,7 @@ class LockController(
         val end = minOf(c.wallMillis, old.endWallMillis)
         history.finishNight(night, end)
         store.setTempUnlock(null)
+        SleepSoundService.stop(context)
         if (c.wallMillis - old.endWallMillis < MORNING_WINDOW_MS) {
             val n = history.nightsSince(night).first().firstOrNull { it.night == night }
             if (n != null) {
@@ -293,6 +334,10 @@ class LockController(
                 Notifier.morning(context, NightStats.quietMinutes(summary))
             }
         }
+    }
+
+    private suspend fun awaitStored(lock: ActiveLock) {
+        kotlinx.coroutines.withTimeoutOrNull(2_000) { settings.first { it?.activeLock == lock } }
     }
 
     fun appLabel(pkg: String): String = runCatching {

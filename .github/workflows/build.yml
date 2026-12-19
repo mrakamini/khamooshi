@@ -55,3 +55,15 @@ jobs:
             --prerelease --target "$GITHUB_SHA" \
             --title "Latest test build" \
             --notes "Optimized test build of commit $GITHUB_SHA. Installs over the previous test build."
+
+      - name: Keep this version as its own release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="1.0.${{ github.run_number }}"
+          cp app/build/outputs/apk/release/app-release.apk "khamooshi-$VERSION.apk"
+          gh release create "v$VERSION" "khamooshi-$VERSION.apk" \
+            --target "$GITHUB_SHA" \
+            --title "خاموشی $VERSION" \
+            --notes "$(git log -1 --pretty=%B "$GITHUB_SHA" | grep -v -e '^Co-Authored-By' -e '^Claude-Session')"

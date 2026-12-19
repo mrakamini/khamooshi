@@ -166,6 +166,10 @@ fun HomeScreen(
             Spacer(Modifier.height(14.dp))
         }
 
+        if (lock != null) {
+            SleepSoundCard()
+            Spacer(Modifier.height(18.dp))
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TimeTile("خاموشی", Fa.clock(day.startMinute), Modifier.weight(1f), onOpenSchedule)
             TimeTile(

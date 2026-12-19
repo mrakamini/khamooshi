@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import ir.khamooshi.app.ui.theme.LocalPalette
+import ir.khamooshi.app.khamooshi
 import ir.khamooshi.app.ui.theme.KhamooshiTheme
 
 enum class Screen { HOME, SCHEDULE, APPS, REPORT, ONBOARDING, FIX, SETTINGS, ABOUT, GUIDE }
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
                 val bars = if (night) SystemBarStyle.dark(Color.TRANSPARENT)
                 else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                if (night) khamooshi.lockController.autoStartSound()
             }
             KhamooshiTheme(night = night) {
                 App(vm, openRequest) { openRequest = null }

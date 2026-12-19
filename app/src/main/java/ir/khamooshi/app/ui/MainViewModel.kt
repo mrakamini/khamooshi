@@ -176,6 +176,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         apply(d.copy(waitMinutes = minutes), strictNote = "ثبت شد و همین الان اعمال شد.")
     }
 
+    fun setSound(prefs: ir.khamooshi.app.data.SoundPrefs) {
+        viewModelScope.launch { controller.setSoundPrefs(prefs) }
+    }
+
     fun sleepNow() {
         viewModelScope.launch {
             controller.sleepNow()

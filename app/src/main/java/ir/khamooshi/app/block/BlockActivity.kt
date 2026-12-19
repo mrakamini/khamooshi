@@ -92,6 +92,7 @@ class BlockActivity : ComponentActivity() {
         super.onResume()
         // The lock may have ended while this page was in the background.
         if (!khamooshi.lockController.shouldBlock(blockedPackage)) finish()
+        else khamooshi.lockController.autoStartSound()
     }
 
     private fun appLabel(pkg: String): String = runCatching {
@@ -221,6 +222,8 @@ private fun BlockScreen(
             NeuButton("پیامک", Modifier.weight(1f), icon = R.drawable.ic_sms, minHeight = 104.dp, radius = 24.dp, onClick = onSms)
             NeuButton("زنگ صبح", Modifier.weight(1f), icon = R.drawable.ic_alarm, minHeight = 104.dp, radius = 24.dp, onClick = onAlarm)
         }
+        Spacer(Modifier.height(18.dp))
+        ir.khamooshi.app.ui.SleepSoundCard()
         Spacer(Modifier.height(18.dp))
         PrimaryButton("باشه، می‌خوابم", onClick = onSleep)
         Spacer(Modifier.height(8.dp))

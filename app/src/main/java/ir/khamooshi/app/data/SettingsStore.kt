@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import ir.khamooshi.app.schedule.ActiveLock
+import ir.khamooshi.app.sound.SleepSoundKind
 import ir.khamooshi.app.schedule.LockConfig
 import ir.khamooshi.app.schedule.PendingConfig
 import ir.khamooshi.app.schedule.TempUnlock
@@ -32,9 +33,23 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     val warned30Night: LocalDate? = null,
     val warned5Night: LocalDate? = null,
+    val sound: SoundPrefs = SoundPrefs(),
 ) {
     /** What the user asked for, including changes still waiting for the next night. */
     val desired: LockConfig get() = pending?.config ?: effective
+}
+
+/** Sleep sound choices. Not part of the lock, so they change at once. */
+data class SoundPrefs(
+    val kind: SleepSoundKind = SleepSoundKind.RAIN,
+    val auto: Boolean = true,
+    val timerMinutes: Int = 60,
+    /** The night the user stopped the sound, so it does not start again by itself that night. */
+    val stoppedNight: LocalDate? = null,
+) {
+    companion object {
+        val TIMER_CHOICES = listOf(30, 60, 120, 0) // 0 = until the lock ends
+    }
 }
 
 // A corrupt file is replaced with empty settings: nothing is selected, so nothing is blocked (fail open).
@@ -86,6 +101,13 @@ class SettingsStore(private val context: Context) {
             if (unlock.bootCount != null) it[U_BOOT] = unlock.bootCount else it.remove(U_BOOT)
             it[U_WARNED] = unlock.warned
         }
+    }
+
+    suspend fun setSound(prefs: SoundPrefs) = context.dataStore.edit {
+        it[S_KIND] = prefs.kind.name
+        it[S_AUTO] = prefs.auto
+        it[S_TIMER] = prefs.timerMinutes
+        if (prefs.stoppedNight != null) it[S_STOPPED] = prefs.stoppedNight.toEpochDay() else it.remove(S_STOPPED)
     }
 
     suspend fun setOnboardingDone() = context.dataStore.edit { it[ONBOARDED] = true }
@@ -148,6 +170,12 @@ class SettingsStore(private val context: Context) {
             onboardingDone = p[ONBOARDED] ?: false,
             warned30Night = p[WARNED_30]?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() },
             warned5Night = p[WARNED_5]?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() },
+            sound = SoundPrefs(
+                kind = p[S_KIND]?.let { runCatching { SleepSoundKind.valueOf(it) }.getOrNull() } ?: SleepSoundKind.RAIN,
+                auto = p[S_AUTO] ?: true,
+                timerMinutes = p[S_TIMER]?.takeIf { it in SoundPrefs.TIMER_CHOICES } ?: 60,
+                stoppedNight = p[S_STOPPED]?.let { runCatching { LocalDate.ofEpochDay(it) }.getOrNull() },
+            ),
         )
     }
 
@@ -158,6 +186,10 @@ class SettingsStore(private val context: Context) {
         val P_ENABLED = booleanPreferencesKey("pending_enabled")
         val P_WEEK = stringPreferencesKey("pending_week")
         val P_APPS = stringSetPreferencesKey("pending_apps")
+        val S_KIND = stringPreferencesKey("sound_kind")
+        val S_AUTO = booleanPreferencesKey("sound_auto")
+        val S_TIMER = intPreferencesKey("sound_timer")
+        val S_STOPPED = longPreferencesKey("sound_stopped_night")
         val WAIT = intPreferencesKey("wait_minutes")
         val P_WAIT = intPreferencesKey("pending_wait_minutes")
         val P_FROM = longPreferencesKey("pending_from_night")

@@ -42,7 +42,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.rememberCoroutineScope
 import ir.khamooshi.app.R
+import ir.khamooshi.app.data.SoundPrefs
+import ir.khamooshi.app.khamooshi
+import ir.khamooshi.app.sound.SleepSoundKind
+import ir.khamooshi.app.sound.SleepSoundService
+import kotlinx.coroutines.launch
 import ir.khamooshi.app.schedule.LockConfig
 import ir.khamooshi.app.ui.theme.LocalPalette
 import ir.khamooshi.app.ui.theme.OnPrimary
@@ -52,9 +58,11 @@ import ir.khamooshi.app.ui.theme.raised
 
 /** Who made the app and how to reach them. Empty values are not shown. */
 object AboutInfo {
-    const val MAKER = ""
+    /** The family studio name shown above the makers. Empty = not shown. */
+    const val STUDIO = ""
+    const val MAKER = "پدر و پسر، رسول و محمدرضا امینی"
     const val SUPPORT_EMAIL = ""
-    const val SUPPORT_TELEGRAM = "" // username without @
+    const val SUPPORT_TELEGRAM = "mrak616" // username without @
 }
 
 @Composable
@@ -125,6 +133,33 @@ fun SettingsScreen(
             )
         }
 
+        SectionTitle("صدای خواب")
+        Secondary("یه صدای آروم مثل بارون که کمک می‌کنه زودتر خوابت ببره. با دکمه‌های صدای گوشی کم و زیادش کن.")
+        Spacer(Modifier.height(14.dp))
+        SleepSoundCard()
+        Spacer(Modifier.height(14.dp))
+        val sound = s.sound
+        Row(
+            Modifier.fillMaxWidth().raised(p, 24.dp).padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "وقتی خاموشی شروع می‌شه، خودش پخش بشه",
+                style = MaterialTheme.typography.bodyLarge,
+                color = p.text,
+                modifier = Modifier.weight(1f),
+            )
+            NeuToggle(sound.auto, "پخش خودکار صدای خواب") { vm.setSound(sound.copy(auto = it)) }
+        }
+        Spacer(Modifier.height(14.dp))
+        Secondary("بعد از چقدر خودش آروم قطع بشه؟")
+        Spacer(Modifier.height(10.dp))
+        ChoiceRow(
+            SoundPrefs.TIMER_CHOICES.map { it to timerLabel(it) },
+            sound.timerMinutes,
+            { timerLabel(it) },
+        ) { vm.setSound(sound.copy(timerMinutes = it)) }
+
         SectionTitle("دسترسی‌ها")
         PermissionRow("دیدن اپ باز", perms.detection) { onFixPermission(OnboardingPage.ACCESSIBILITY) }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -147,6 +182,13 @@ fun SettingsScreen(
     }
 }
 
+private fun timerLabel(minutes: Int) = when (minutes) {
+    0 -> "تا صبح"
+    60 -> "۱ ساعت"
+    120 -> "۲ ساعت"
+    else -> "${Fa.digits(minutes)} دقیقه"
+}
+
 @Composable
 private fun PermissionRow(title: String, granted: Boolean, onClick: () -> Unit) {
     RowButton(title, if (granted) "روشنه ✓" else "درستش کن", onClick)
@@ -155,13 +197,21 @@ private fun PermissionRow(title: String, granted: Boolean, onClick: () -> Unit) 
 
 @Composable
 private fun WaitChooser(selected: Int, onSelect: (Int) -> Unit) {
+    ChoiceRow(LockConfig.WAIT_CHOICES.map { it to Fa.digits(it) }, selected, { "${Fa.digits(it)} دقیقه" }, onSelect)
+    Spacer(Modifier.height(6.dp))
+    Secondary("دقیقه", modifier = Modifier.fillMaxWidth(), align = TextAlign.Center)
+}
+
+/** A row of choices; the chosen one is orange. Spoken as radio buttons. */
+@Composable
+fun <T> ChoiceRow(options: List<Pair<T, String>>, selected: T, describe: (T) -> String, onSelect: (T) -> Unit) {
     val p = LocalPalette.current
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        LockConfig.WAIT_CHOICES.forEach { minutes ->
-            val on = minutes == selected
+        options.forEach { (value, label) ->
+            val on = value == selected
             Box(
                 Modifier
                     .weight(1f)
@@ -174,20 +224,50 @@ private fun WaitChooser(selected: Int, onSelect: (Int) -> Unit) {
                             Modifier.raised(p, 18.dp).clip(RoundedCornerShape(18.dp))
                         },
                     )
-                    .selectable(on, role = Role.RadioButton) { onSelect(minutes) }
-                    .semantics { contentDescription = "${Fa.digits(minutes)} دقیقه" },
+                    .selectable(on, role = Role.RadioButton) { onSelect(value) }
+                    .semantics { contentDescription = describe(value) }
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    Fa.digits(minutes),
-                    style = MaterialTheme.typography.titleMedium,
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
                     color = if (on) OnPrimary else p.text,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
     }
-    Spacer(Modifier.height(6.dp))
-    Secondary("دقیقه", modifier = Modifier.fillMaxWidth(), align = TextAlign.Center)
+}
+
+/** Pick a calm sound and play or stop it. Used on the night screens and in settings. */
+@Composable
+fun SleepSoundCard() {
+    val context = LocalContext.current
+    val controller = context.khamooshi.lockController
+    val settings by controller.settings.collectAsState()
+    val playing by SleepSoundService.playing.collectAsState()
+    val scope = rememberCoroutineScope()
+    val p = LocalPalette.current
+    val kind = playing ?: settings?.sound?.kind ?: SleepSoundKind.RAIN
+    Column(Modifier.fillMaxWidth().raised(p, 24.dp).padding(18.dp)) {
+        Text("صدای خواب", style = MaterialTheme.typography.titleMedium, color = p.text)
+        Spacer(Modifier.height(12.dp))
+        ChoiceRow(SleepSoundKind.entries.map { it to it.label }, kind, { "صدای ${it.label}" }) {
+            scope.launch {
+                if (playing != null) controller.playSound(it)
+                else controller.setSoundPrefs((settings?.sound ?: SoundPrefs()).copy(kind = it))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        NeuButton(
+            if (playing == null) "پخش ${kind.label}" else "قطع صدا",
+            Modifier.fillMaxWidth(),
+            minHeight = 56.dp,
+        ) {
+            scope.launch { if (playing == null) controller.playSound(kind) else controller.stopSound() }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- about
@@ -239,6 +319,10 @@ fun AboutScreen(onBack: () -> Unit) {
             AboutInfo.SUPPORT_TELEGRAM.isNotBlank()
         if (hasContact) {
             SectionTitle("سازنده و پشتیبانی")
+            if (AboutInfo.STUDIO.isNotBlank()) {
+                Text(AboutInfo.STUDIO, style = MaterialTheme.typography.titleLarge, color = p.accent)
+                Spacer(Modifier.height(4.dp))
+            }
             if (AboutInfo.MAKER.isNotBlank()) {
                 Text("ساخته‌ی ${AboutInfo.MAKER}", style = MaterialTheme.typography.bodyLarge, color = p.text)
                 Spacer(Modifier.height(14.dp))
@@ -250,7 +334,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(14.dp))
             }
             if (AboutInfo.SUPPORT_TELEGRAM.isNotBlank()) {
-                RowButton("پشتیبانی در تلگرام", "", {
+                RowButton("پشتیبانی در تلگرام", "@${AboutInfo.SUPPORT_TELEGRAM}", {
                     context.openSafely(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/${AboutInfo.SUPPORT_TELEGRAM}")))
                 })
                 Spacer(Modifier.height(14.dp))
